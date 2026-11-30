@@ -1305,6 +1305,35 @@ async function cercaPremio(el) {
 
 /* ---- Informe mensual por tienda (presupuesto de facturas) ---- */
 let informeMes = (() => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth(), 1)); })();
+function premiosChart(d) {
+  const norm = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/^RESTAURANTE - /, '').replace(/SANDUCHE/, 'SANDWICH').replace(/\s+/g, ' ').trim();
+  const corto = (x) => { const n = norm(x); if (n.includes('SANDWICH')) return 'Sándwich de pollo'; if (n.includes('FRESAS')) return 'Fresas con crema';
+    const m = n.match(/^([A-Z ]+?) - (.*)$/); if (!m) return x.charAt(0) + x.slice(1).toLowerCase();
+    const tienda = m[1].charAt(0) + m[1].slice(1).toLowerCase(); const cosa = m[2].split(' ')[0].toLowerCase(); return `${cosa.charAt(0).toUpperCase() + cosa.slice(1)} ${tienda}`; };
+  const g = {};
+  (d.redenciones || []).forEach((r) => { const k = norm(r.premio); g[k] = g[k] || { n: corto(r.premio), app: 0, man: 0, pts: 0 }; if (r.fuente === 'App') g[k].app += r.cantidad; else g[k].man += r.cantidad; g[k].pts += Number(r.puntos); });
+  const rows = Object.values(g).sort((x, y) => (y.app + y.man) - (x.app + x.man));
+  const app = d.premios_app || 0, man = d.premios_manual || 0, tot = app + man;
+  if (!tot) return `<span class="small muted">Puntos redimidos en el mes: <b>${num(d.redimidos)}</b></span>`;
+  const max = Math.max(...rows.map((r) => r.app + r.man), 1);
+  return `<div class="stack" style="gap:12px;border-top:1px solid var(--line);padding-top:16px;margin-top:6px">
+    <div class="row between wrap" style="gap:10px;align-items:flex-end">
+      <div><h3 style="font-size:16px;font-weight:800;margin:0">Premios entregados</h3><span class="small muted">${num(d.redimidos)} puntos redimidos</span></div>
+      <div style="display:flex;align-items:baseline;gap:6px"><b style="font-size:34px;line-height:1;font-weight:900">${num(tot)}</b><span class="small muted">premios</span></div>
+    </div>
+    <div title="${app} en la app · ${man} de Pegasus" style="display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--line)">
+      <div style="width:${app / tot * 100}%;background:var(--navy)"></div><div style="width:${man / tot * 100}%;background:var(--sun)"></div></div>
+    <div class="row wrap small" style="gap:16px"><span><i class="lg" style="background:var(--navy)"></i>En la app: <b>${num(app)}</b></span>${man ? `<span><i class="lg" style="background:var(--sun)"></i>Pegasus: <b>${num(man)}</b></span>` : ''}</div>
+    <div class="stack" style="gap:8px">${rows.map((r) => `
+      <div style="display:grid;grid-template-columns:minmax(110px,150px) 1fr 34px;align-items:center;gap:10px">
+        <span class="small" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.n)}</span>
+        <div title="${r.app} en la app · ${r.man} de Pegasus · ${num(r.pts)} pts" style="display:flex;height:18px;border-radius:6px;overflow:hidden;background:color-mix(in srgb, var(--line) 60%, transparent);width:100%">
+          <div style="width:${r.app / max * 100}%;background:var(--navy)"></div><div style="width:${r.man / max * 100}%;background:var(--sun)"></div></div>
+        <b style="text-align:right;font-variant-numeric:tabular-nums">${r.app + r.man}</b>
+      </div>`).join('')}</div>
+  </div>`;
+}
+
 async function vInforme(box) {
   const m = new Date(informeMes + 'T12:00:00');
   const titulo = `${MESES_L[m.getMonth()]} ${m.getFullYear()}`;
@@ -1352,18 +1381,9 @@ async function vInforme(box) {
       </section>
       <section class="card stack"><h2 style="font-size:18px;font-weight:800">Facturas registradas por día</h2>
         <div class="days">${dias.map((n, i) => `<div title="Día ${i + 1}: ${n} facturas"><div style="height:${Math.round(n / maxDia * 100)}%"></div><span>${(i + 1) % 5 === 0 || i === 0 ? i + 1 : ''}</span></div>`).join('')}</div>
-        <span class="small muted">Puntos redimidos en el mes: <b>${num(d.redimidos)}</b> · Premios entregados: <b>${num((d.premios_app || 0) + (d.premios_manual || 0))}</b>${d.premios_manual ? ` (${num(d.premios_app || 0)} en la app + ${num(d.premios_manual)} de Pegasus)` : ''}</span>
+        ${premiosChart(d)}
       </section>
     </div>
-    ${(d.redenciones || []).length ? `<section class="card stack"><h2 style="font-size:18px;font-weight:800">Premios entregados · ${titulo}</h2>
-      <div style="overflow-x:auto"><table><thead><tr><th>Premio</th><th style="text-align:right">En la app</th><th style="text-align:right">De Pegasus</th><th style="text-align:right">Total</th><th style="text-align:right">Puntos</th></tr></thead><tbody>
-      ${(() => { const norm = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/^RESTAURANTE - /, '').replace(/SANDUCHE/, 'SANDWICH').replace(/\s+/g, ' ').trim();
-        const g = {}; d.redenciones.forEach((r) => { const k = norm(r.premio); g[k] = g[k] || { premio: r.premio, app: 0, man: 0, pts: 0 }; if (r.fuente === 'App') { g[k].app += r.cantidad; g[k].premio = r.premio; } else g[k].man += r.cantidad; g[k].pts += Number(r.puntos); });
-        const rows = Object.values(g).sort((x, y) => (y.app + y.man) - (x.app + x.man));
-        const t = rows.reduce((a, r) => ({ app: a.app + r.app, man: a.man + r.man, pts: a.pts + r.pts }), { app: 0, man: 0, pts: 0 });
-        return rows.map((r) => `<tr><td>${esc(r.premio)}</td><td style="text-align:right">${num(r.app)}</td><td style="text-align:right">${num(r.man)}</td><td style="text-align:right;font-weight:800">${num(r.app + r.man)}</td><td style="text-align:right">${num(r.pts)}</td></tr>`).join('')
-          + `<tr style="font-weight:800"><td>Total</td><td style="text-align:right">${num(t.app)}</td><td style="text-align:right">${num(t.man)}</td><td style="text-align:right">${num(t.app + t.man)}</td><td style="text-align:right">${num(t.pts)}</td></tr>`; })()}
-      </tbody></table></div></section>` : ''}
     <section class="card stack"><h2 style="font-size:18px;font-weight:800">Ranking de tiendas · ${titulo}</h2>
       <div class="tbl-wrap"><table><thead><tr><th>#</th><th>Tienda</th><th style="text-align:right">Facturas</th><th style="text-align:right">Meta</th><th>Cumplimiento</th><th style="text-align:right">Puntos</th><th style="text-align:right">Clientes nuevos</th><th style="text-align:right">Recurrentes</th><th style="text-align:right">vs. mes anterior</th></tr></thead><tbody>
       ${rank.map((t, i) => `<tr><td><b>${i + 1}</b></td><td><b>${esc(t.nombre)}</b>${t.man_facturas != null || t.man_puntos != null || t.man_nuevos != null || t.man_recurrentes != null ? ' <span title="Incluye resultados cargados a mano" style="color:var(--teal-d)">✎</span>' : ''}${t.sellos ? `<div class="small muted">${num(t.sellos)} sellos</div>` : ''}</td><td style="text-align:right;font-weight:800">${num(t.facturas)}</td><td style="text-align:right">${t.meta ? num(t.meta) : '—'}</td>
