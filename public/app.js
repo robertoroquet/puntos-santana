@@ -1352,7 +1352,7 @@ async function vInforme(box) {
       </section>
       <section class="card stack"><h2 style="font-size:18px;font-weight:800">Facturas registradas por día</h2>
         <div class="days">${dias.map((n, i) => `<div title="Día ${i + 1}: ${n} facturas"><div style="height:${Math.round(n / maxDia * 100)}%"></div><span>${(i + 1) % 5 === 0 || i === 0 ? i + 1 : ''}</span></div>`).join('')}</div>
-        <span class="small muted">Puntos redimidos en el mes: <b>${num(d.redimidos)}</b></span>
+        <span class="small muted">Puntos redimidos en el mes: <b>${num(d.redimidos)}</b> · Premios entregados: <b>${num((d.premios_app || 0) + (d.premios_manual || 0))}</b>${d.premios_manual ? ` (${num(d.premios_app || 0)} en la app + ${num(d.premios_manual)} de Pegasus)` : ''}</span>
       </section>
     </div>
     <section class="card stack"><h2 style="font-size:18px;font-weight:800">Ranking de tiendas · ${titulo}</h2>
