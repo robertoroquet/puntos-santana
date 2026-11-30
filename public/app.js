@@ -465,7 +465,7 @@ async function clientMensajes() {
     <h1 style="font-size:24px;font-weight:800">Mensajes</h1>
     ${list.map((m, i) => `<div class="card msg" style="${m.leido ? '' : 'border-color:#FCD9D2'}"><div class="ic" style="background:${colors[i % 4]};color:#fff">${ic('bell', 20, 2.2)}</div>
       <div class="stack" style="gap:2px;flex:1;min-width:0"><div class="row between" style="gap:8px;align-items:flex-start"><b style="font-size:14px">${esc(m.titulo)}</b><span class="small muted" style="flex:0 0 auto">${fdate(m.enviado_en)}</span></div>
-      <span class="small muted" style="white-space:pre-line">${esc(m.cuerpo)}</span>${m.imagen_url ? `<img src="${esc(m.imagen_url)}" alt="" loading="lazy" style="width:100%;max-height:320px;object-fit:cover;border-radius:12px;margin-top:8px">` : ''}</div></div>`).join('') || '<div class="empty">Aún no tienes mensajes.</div>'}
+      <span class="small muted" style="white-space:pre-line">${esc(m.cuerpo)}</span>${m.imagen_url ? `<img src="${esc(m.imagen_url)}" alt="" loading="lazy" style="width:100%;height:auto;border-radius:12px;margin-top:8px;display:block">` : ''}</div></div>`).join('') || '<div class="empty">Aún no tienes mensajes.</div>'}
   </div>${tabbar('mensajes')}</div>`;
 }
 
