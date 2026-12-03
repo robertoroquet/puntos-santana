@@ -1297,7 +1297,10 @@ async function cercaPremio(el) {
   const ej = list[0];
   $('#cp-env').onclick = () => dialog(`<h2 style="font-size:20px;font-weight:800">Enviar mensaje a ${num(list.length)} cliente${list.length === 1 ? '' : 's'}</h2>
     <p class="small muted" style="margin:0">Cada uno recibe su mensaje con su nombre, su premio y la compra que le falta. Llega como notificación a quienes la tienen activa (${num(conPush)}) y a todos les queda en Mensajes.</p>
-    <div class="card" style="background:var(--cream)"><b>¡Estás muy cerca de tu ${esc(nombreP(ej.premio))}!</b><div class="small" style="margin-top:4px">${esc(ej.nombre.split(' ')[0])}, te faltan solo ${num(ej.faltan)} puntos para tu ${esc(nombreP(ej.premio))}. ¡Con una compra de ${money(ej.compra)} en cualquier tienda del mall lo logras! Te esperamos en Santana del Río.</div></div>`, async () => {
+    <div class="stack" style="gap:6px"><b class="small">Cada cliente recibe el premio que le queda más cerca:</b>
+      ${(() => { const g = {}; list.forEach((x) => { (g[x.premio] = g[x.premio] || []).push(x); }); return Object.entries(g).sort((x, y) => y[1].length - x[1].length).map(([pr, xs]) => `<div class="row between small" style="gap:10px;border-bottom:1px solid var(--line);padding:4px 0"><span>${esc(nombreP(pr))}</span><b>${num(xs.length)} cliente${xs.length === 1 ? '' : 's'}</b></div>`).join(''); })()}</div>
+    <b class="small">Ejemplos de cómo le llega a cada uno:</b>
+    ${(() => { const vistos = new Set(); return list.filter((x) => !vistos.has(x.premio) && vistos.add(x.premio)).slice(0, 3).map((x) => `<div class="card" style="background:var(--cream)"><b>¡Estás muy cerca de tu ${esc(nombreP(x.premio))}!</b><div class="small" style="margin-top:4px">${esc(x.nombre.split(' ')[0])}, te faltan solo ${num(x.faltan)} puntos para tu ${esc(nombreP(x.premio))}. ¡Con una compra de ${money(x.compra)} en cualquier tienda del mall lo logras! Te esperamos en Santana del Río.</div></div>`).join(''); })()}`, async () => {
     const r = await rpc('admin_enviar_cerca_premio', { p_max_compra: cercaMax });
     toast(`Mensaje enviado a ${num(r.enviados)} clientes.`);
   }, 'Enviar');
