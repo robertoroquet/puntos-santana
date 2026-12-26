@@ -33,6 +33,10 @@ const ERR = {
   VALOR_INVALIDO: 'Escribe el valor de la compra.',
   TIENDA_INVALIDA: 'Elige la tienda donde compró.',
   SALDO_INSUFICIENTE: 'No tiene puntos suficientes.',
+  PUNTOS_INVALIDOS: 'Escribe cuántos puntos va a usar.',
+  PUNTOS_SUPERAN_FACTURA: 'Los puntos no pueden superar el valor de la factura.',
+  FACTURA_YA_PAGADA_PUNTOS: 'Esa factura ya se pagó con puntos.',
+  SIN_ACTIVAR: 'El cliente debe activar su cuenta (y crear su PIN) para pagar con puntos.',
   PIN_INCORRECTO: 'PIN incorrecto.',
   PIN_BLOQUEADO: 'Demasiados intentos fallidos. Espera 15 minutos.',
   DATOS_INCORRECTOS: 'Cédula o PIN incorrectos.',
@@ -375,6 +379,10 @@ async function clientPremios() {
   <div class="phone"><div class="phone-body">
     <div class="row between"><h1 style="font-size:24px;font-weight:800">Premios</h1><span class="pill navy" style="font-size:13px;padding:6px 14px">${num(d.puntos)} pts</span></div>
     ${reservado ? `<p class="small muted" style="margin:0">Tienes ${num(reservado)} pts apartados en premios por reclamar.</p>` : ''}
+    <div class="card stack" style="gap:6px;background:var(--navy);color:#fff;border:0">
+      <b style="font-size:16px">Redime tus puntos para completar el pago de tu factura</b>
+      <span class="small" style="color:#CFE9F0">Tus <b style="color:#fff">${num(Math.max(0, disp))} pts</b> equivalen a <b style="color:#fff">${money(Math.max(0, disp) * valorPunto())}</b>. Al pagar, dile en caja que quieres usar tus puntos: presenta tu cédula y escribe tu PIN.</span>
+    </div>
     ${items}
     <p class="small muted center" style="margin:0">Al redimir tienes <b>24 horas</b> para reclamarlo: en <b>Pilatos</b> o <b>Derek</b>.</p>
   </div>${tabbar('premios')}</div>`;
@@ -910,6 +918,10 @@ function vRedimir(box) {
   const miTienda = tiendaNombre(perfil.tienda_id);
   box.innerHTML = `<div class="row between wrap" style="gap:10px"><h1 style="font-size:28px;font-weight:800">Entregar premio</h1><button class="btn ghost sm" id="rd-act">Actualizar</button></div>
   <p class="muted" style="margin:0">Aquí aparecen los premios que los clientes redimieron desde su celular${perfil.rol === 'admin' ? '' : miTienda === 'RESTAURANTE' ? ' (comida del Restaurante y Punto Dulce)' : ' (prendas y también comida del Restaurante y Punto Dulce)'}. Tienen 24 horas para reclamarlos. Cuando llegue el cliente, verifica su cédula física, pídele la <b>clave única</b> que genera en su celular y escríbela para entregar el premio.</p>
+  <section class="navy-card row wrap between" style="margin-top:14px;gap:12px;align-items:center">
+    <div class="stack" style="gap:4px;flex:1;min-width:220px"><b style="font-size:18px">Redime tus puntos para completar el pago de tu factura</b>
+    <span class="small" style="color:#CFE9F0">El cliente paga parte o todo el valor de su factura con sus puntos. 1 punto = ${money(valorPunto())}.</span></div>
+    <button class="btn coral" id="rd-pago">${ic('gift', 18)} Pagar factura con puntos</button></section>
   <div id="rd-list" class="stack" style="margin-top:14px"><div class="empty">Cargando…</div></div>
   <section class="card" style="margin-top:18px"><h2 style="font-size:18px;font-weight:800;margin-bottom:8px">Entregados en los últimos 7 días</h2><div id="rd-hist"><div class="empty">Cargando…</div></div></section>`;
   const tints = ['#FFE7A8', '#FCD9D2', '#D3EEF4', '#E8E2F5'];
@@ -947,8 +959,63 @@ function vRedimir(box) {
     setTimeout(() => mostrarComprobante(r), 50);
   }, 'Entregar');
   $('#rd-act').onclick = cargar;
+  $('#rd-pago').onclick = () => pagoConPuntos();
   cargar();
   const auto = setInterval(() => { if (!location.hash.includes('redimir')) return clearInterval(auto); cargar(); }, 30000);
+}
+
+const valorPunto = () => Number(config.valor_punto_pago || 1);
+function pagoConPuntos() {
+  const vp = valorPunto();
+  let cli = null;
+  dialog(`<h2 style="font-size:20px;font-weight:800">Pagar factura con puntos</h2>
+    <div class="row" style="gap:8px;align-items:flex-end"><div class="field" style="flex:1"><label for="pp-ced">Cédula del cliente</label><input class="input" id="pp-ced" inputmode="numeric" autocomplete="off"></div><button type="button" class="btn navy" id="pp-bus">Buscar</button></div>
+    <div id="pp-body"></div>`, async (dl) => {
+    if (!cli) { toast('Primero busca al cliente.', true); return false; }
+    const t = +$('#pp-t', dl).value, f = $('#pp-f', dl).value.trim(), v = +digits($('#pp-v', dl).value), p = +digits($('#pp-p', dl).value), pin = digits($('#pp-pin', dl).value);
+    if (!t || !f || !v) { toast('Completa tienda, número y valor de la factura.', true); return false; }
+    if (!p) { toast('Escribe cuántos puntos va a usar.', true); return false; }
+    if (p > cli.puntos) { toast(`El cliente solo tiene ${num(cli.puntos)} puntos.`, true); return false; }
+    if (p * vp > v) { toast('Los puntos no pueden superar el valor de la factura.', true); return false; }
+    if (!$('#pp-ced-ok', dl).checked) { toast('Primero verifica la cédula física del cliente.', true); return false; }
+    if (pin.length !== 4) { toast('El cliente debe escribir su PIN de 4 números.', true); return false; }
+    const r = await rpc('pagar_con_puntos', { p_cedula: cli.cedula, p_tienda_id: t, p_factura: f, p_valor_factura: v, p_puntos: p, p_pin: pin });
+    if (r && r.error) { toast(errText({ message: r.error }), true); return false; }
+    toast(`Listo: se descontaron ${num(r.puntos)} pts (${money(r.pesos)}). Resta por pagar ${money(r.resta_pagar)}.`);
+    setTimeout(() => mostrarComprobante(r), 50);
+  }, 'Descontar puntos');
+  const dls = document.querySelectorAll('dialog'); const dl = dls[dls.length - 1];
+  const body = $('#pp-body', dl);
+  const calc = () => {
+    const v = +digits($('#pp-v', dl).value), p = +digits($('#pp-p', dl).value);
+    const pesos = p * vp;
+    $('#pp-res', dl).innerHTML = `Equivale a <b>${money(pesos)}</b>${v ? ` · Resta por pagar <b>${money(Math.max(0, v - pesos))}</b>` : ''}${v && pesos > v ? '<br><span style="color:var(--coral-t)">Supera el valor de la factura.</span>' : ''}${p > cli.puntos ? '<br><span style="color:var(--coral-t)">Supera los puntos del cliente.</span>' : ''}`;
+  };
+  const buscar = async () => {
+    const c = digits($('#pp-ced', dl).value); if (!c) return;
+    let f; try { f = await rpc('buscar_cliente', { p_cedula: c }); } catch (e) { toast(errText(e), true); return; }
+    if (!f) { cli = null; body.innerHTML = `<div class="card empty">No hay un cliente con la cédula ${esc(num(c))}.</div>`; return; }
+    cli = f;
+    if (!f.activo) { body.innerHTML = `<div class="card stack" style="gap:4px;border-color:var(--yellow);background:#FFFBEA"><b>${esc(f.nombre)}</b><span class="small">Tiene ${num(f.puntos)} pts, pero debe <b>activar su cuenta</b> (crear su PIN) antes de pagar con puntos.</span></div>`; cli = null; return; }
+    body.innerHTML = `
+      <div class="card stack" style="gap:2px;background:var(--cream)"><b>${esc(f.nombre)}</b><span class="small">C.C. ${esc(num(f.cedula))} · <b>${num(f.puntos)} pts</b> = ${money(f.puntos * vp)}</span></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+        <div class="field"><label for="pp-t">Tienda de la factura</label><select class="input" id="pp-t"><option value="">Elige…</option>${tiendas.map((t) => `<option value="${t.id}" ${t.id === perfil.tienda_id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+        <div class="field"><label for="pp-f">N° de factura</label><input class="input" id="pp-f" autocomplete="off" style="text-transform:uppercase"></div>
+        <div class="field"><label for="pp-v">Valor de la factura</label><input class="input" id="pp-v" inputmode="numeric" autocomplete="off"></div>
+        <div class="field"><label for="pp-p">Puntos a usar</label><input class="input" id="pp-p" inputmode="numeric" autocomplete="off"></div>
+      </div>
+      <div class="small" id="pp-res" style="margin:-4px 0 4px"></div>
+      <label class="check"><input type="checkbox" id="pp-ced-ok"><span>Verifiqué la <b>cédula física</b> del cliente</span></label>
+      <div class="field"><label for="pp-pin">PIN del cliente (lo escribe él)</label><input class="input" id="pp-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="font-size:22px;letter-spacing:6px;font-weight:800;max-width:180px"></div>`;
+    const fmt = (el) => { const n = digits(el.value); el.value = n ? num(+n) : ''; };
+    $('#pp-v', dl).oninput = (e) => { fmt(e.target); const v = +digits(e.target.value); $('#pp-p', dl).value = num(Math.min(cli.puntos, Math.floor(v / vp))); calc(); };
+    $('#pp-p', dl).oninput = (e) => { fmt(e.target); calc(); };
+    calc();
+    $('#pp-f', dl).focus();
+  };
+  $('#pp-bus', dl).onclick = buscar;
+  $('#pp-ced', dl).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); buscar(); } };
 }
 
 /* ---------------- ADMIN ---------------- */
@@ -1840,7 +1907,8 @@ function reciboHTML(r) {
     <div>Cliente:</div><div><b style="overflow-wrap:anywhere">${esc(r.cliente)}</b></div>
     ${fila('Cédula', esc(num(r.cedula)))}
     <div class="rc-l"></div>
-    <div><b>Premio:</b> ${esc(r.premio)}</div>
+    <div><b>${r.tipo === 'pago' ? 'Concepto' : 'Premio'}:</b> ${esc(r.premio)}</div>
+    ${r.tipo === 'pago' ? fila('Valor factura', money(r.valor_factura)) + fila('Pagado con puntos', money(r.pesos)) + fila('Resta por pagar', money(r.resta_pagar)) : ''}
     ${fila('Puntos redimidos', '−' + num(r.puntos))}
     ${fila(r.reimpresion ? 'Saldo actual' : 'Saldo restante', num(r.saldo) + ' pts')}
     <div class="rc-l"></div>
@@ -1861,7 +1929,7 @@ function imprimirRecibo(r) {
   if (img && !img.complete) { img.onload = go; img.onerror = go; } else go();
 }
 function mostrarComprobante(r) {
-  dialog(`<h2 style="font-size:20px;font-weight:800">Premio entregado</h2>
+  dialog(`<h2 style="font-size:20px;font-weight:800">${r.tipo === 'pago' ? 'Pago con puntos registrado' : 'Premio entregado'}</h2>
     <div style="border:1px solid #E8E1D2;border-radius:14px;padding:14px;background:#fff;max-height:52vh;overflow:auto">${reciboHTML(r)}</div>`,
     async () => { imprimirRecibo(r); return false; }, 'Imprimir comprobante');
   const dls = document.querySelectorAll('dialog'); const x = dls[dls.length - 1] && dls[dls.length - 1].querySelector('[data-x]'); if (x) x.textContent = 'Cerrar';
